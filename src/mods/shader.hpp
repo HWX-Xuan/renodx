@@ -21,6 +21,7 @@
 #include <cstdio>
 #include <cstring>
 #include <deque>
+#include <fstream>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -1013,7 +1014,48 @@ static bool OnCreatePipelineLayout(
   const bool has_push_constant_injection = shader_injection_size != 0u
                                            && (!use_root_signature_cbv || device_api != reshade::api::device_api::d3d12);
 
-  if (pc_count != 0 && !allow_multiple_push_constants && !expand_vulkan_push_constants) {
+  bool allow_pc_test = false;
+  {
+    std::ifstream allow_file("C:\\Users\\HWX\\WorkBuddy AI\\2026-12-16-18-05-45\\renodx_download\\inject_allow.txt");
+    std::string line;
+    while (std::getline(allow_file, line)) {
+      while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+      if (line == std::to_string(dword_count)) {
+        allow_pc_test = true;
+      }
+    }
+  }
+  if (pc_count != 0) {
+    std::stringstream ds;
+    ds << "mods::shader::OnCreatePipelineLayout(PC_DETAIL param_count=" << param_count
+       << " dword=" << dword_count << " pc_count=" << pc_count << " pdss_index=" << pdss_index
+       << " cbv_index=" << cbv_index;
+    for (uint32_t pi = 0; pi < param_count; ++pi) {
+      const auto& pp = params[pi];
+      ds << " [" << pi << ":type=" << static_cast<uint32_t>(pp.type);
+      if (pp.type == reshade::api::pipeline_layout_param_type::push_constants) {
+        ds << ",reg=" << pp.push_constants.dx_register_index << ",count=" << pp.push_constants.count;
+      } else if (pp.type == reshade::api::pipeline_layout_param_type::descriptor_table) {
+        ds << ",ranges=" << pp.descriptor_table.count;
+      } else if (pp.type == reshade::api::pipeline_layout_param_type::descriptor_table_with_flags) {
+        ds << ",ranges=" << pp.descriptor_table_with_flags.count;
+        if (pp.descriptor_table_with_flags.count != 0u && pp.descriptor_table_with_flags.ranges[0].static_samplers != nullptr) ds << ",static";
+      } else if (pp.type == reshade::api::pipeline_layout_param_type::push_descriptors) {
+        ds << ",count=" << pp.push_descriptors.count << ",type=" << static_cast<uint32_t>(pp.push_descriptors.type);
+      } else if (pp.type == reshade::api::pipeline_layout_param_type::push_descriptors_with_ranges_and_flags) {
+        ds << ",count=" << pp.descriptor_table_with_flags.count;
+        if (pp.descriptor_table_with_flags.count != 0u) {
+          ds << ",type=" << static_cast<uint32_t>(pp.descriptor_table_with_flags.ranges[0].type);
+          if (pp.descriptor_table_with_flags.ranges[0].static_samplers != nullptr) ds << ",static";
+        }
+      }
+      ds << "]";
+    }
+    ds << ",allow_pc_test=" << (allow_pc_test ? "yes" : "no") << ")";
+    reshade::log::message(reshade::log::level::info, ds.str().c_str());
+  }
+
+  if (pc_count != 0 && !allow_multiple_push_constants && !expand_vulkan_push_constants && !allow_pc_test) {
     std::stringstream s;
     s << "mods::shader::OnCreatePipelineLayout(";
     s << "Pipeline layout already has push constants: " << pc_count;
