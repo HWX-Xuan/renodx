@@ -376,6 +376,48 @@ static void OnInitDevice(reshade::api::device* device) {
     if (use_root_signature_cbv && shader_injection != nullptr && shader_injection_size != 0u) {
       assert(expected_constant_buffer_index >= 0);
       const uint64_t size = ((shader_injection_size * sizeof(float)) + alignment - 1u) & ~(alignment - 1u);
+      // Reverted to eager allocation during init_device (as in RDX 2026-11-10): allocating the
+      // root-signature constant buffer lazily from get_constants_range crashed in Cyberpunk 2077.
+      reshade::api::resource buffer = {0u};
+      const reshade::api::resource_desc desc(
+          size,
+          reshade::api::memory_heap::cpu_to_gpu,
+          reshade::api::resource_usage::constant_buffer);
+      if (device->create_resource(
+              desc,
+              nullptr,
+              reshade::api::resource_usage::constant_buffer,
+              &buffer)) {
+        void* mapped_data = nullptr;
+        if (device->map_buffer_region(
+                buffer,
+                0u,
+                size,
+                reshade::api::map_access::write_only,
+                &mapped_data)) {
+          std::memcpy(
+              mapped_data,
+              shader_injection,
+              shader_injection_size * sizeof(float));
+          device->unmap_buffer_region(buffer);
+          data->root_signature_buffer_range = {
+              .buffer = buffer,
+              .offset = 0u,
+              .size = size,
+          };
+          // Present observes the immutable range only after the initial upload completes.
+          data->root_signature_buffer_state.ready.store(true, std::memory_order_release);
+        } else {
+          reshade::log::message(
+              reshade::log::level::error,
+              "mods::shader::OnInitDevice(failed to map root-signature constants buffer)");
+          device->destroy_resource(buffer);
+        }
+      } else {
+        reshade::log::message(
+            reshade::log::level::error,
+            "mods::shader::OnInitDevice(failed to create root-signature constants buffer)");
+      }
       for (auto& [shader_hash, custom_shader] : custom_shaders) {
         (void)shader_hash;
         const auto existing_binding = std::ranges::find_if(
@@ -390,43 +432,8 @@ static void OnInitDevice(reshade::api::device* device) {
               .type = reshade::api::descriptor_type::constant_buffer,
               .slot = static_cast<uint32_t>(expected_constant_buffer_index),
               .space = expected_constant_buffer_space,
-              .get_constants_range = [data, size](reshade::api::command_list* cmd_list) {
-                std::call_once(data->root_signature_buffer_state.init, [data, size, cmd_list]() {
-                  // init_device runs inside ReShade's device-creation lock. Allocate only at first use.
-                  auto* device = cmd_list->get_device();
-                  reshade::api::resource buffer = {0u};
-                  if (!device->create_resource(
-                          reshade::api::resource_desc(
-                              size,
-                              reshade::api::memory_heap::cpu_to_gpu,
-                              reshade::api::resource_usage::constant_buffer),
-                          nullptr,
-                          reshade::api::resource_usage::constant_buffer,
-                          &buffer)) {
-                    reshade::log::message(reshade::log::level::error,
-                                          "mods::shader(failed to create root-signature constants buffer)");
-                    assert(false && "root-signature constants buffer creation failed");
-                    return;
-                  }
-                  void* mapped_data = nullptr;
-                  if (!device->map_buffer_region(
-                          buffer, 0u, size, reshade::api::map_access::write_only, &mapped_data)) {
-                    reshade::log::message(reshade::log::level::error,
-                                          "mods::shader(failed to map root-signature constants buffer)");
-                    device->destroy_resource(buffer);
-                    assert(false && "root-signature constants buffer mapping failed");
-                    return;
-                  }
-                  std::memcpy(mapped_data, shader_injection, shader_injection_size * sizeof(float));
-                  device->unmap_buffer_region(buffer);
-                  data->root_signature_buffer_range = {
-                      .buffer = buffer,
-                      .offset = 0u,
-                      .size = size,
-                  };
-                  // Present observes the immutable range only after the initial upload completes.
-                  data->root_signature_buffer_state.ready.store(true, std::memory_order_release);
-                });
+              .get_constants_range = [data](reshade::api::command_list*) {
+                const std::shared_lock lock(data->root_signature_buffer_state.mutex);
                 return data->root_signature_buffer_range;
               },
           });
