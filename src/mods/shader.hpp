@@ -1294,8 +1294,8 @@ static bool OnCreatePipelineLayout(
   }
 
   if (test_flag_enabled("pad_table") && pc_count != 0 && !is_vulkan) {
-    static thread_local std::vector<reshade::api::descriptor_range_with_static_samplers> dummy_table_ranges;
-    reshade::api::descriptor_range_with_static_samplers dummy_range = {};
+    static thread_local std::vector<reshade::api::descriptor_range> dummy_table_ranges;
+    reshade::api::descriptor_range dummy_range = {};
     dummy_range.binding = 0u;
     dummy_range.dx_register_index = 0u;
     dummy_range.dx_register_space = 99u;
@@ -1305,11 +1305,11 @@ static bool OnCreatePipelineLayout(
     dummy_range.type = reshade::api::descriptor_type::sampler;
     dummy_table_ranges.push_back(dummy_range);
     reshade::api::pipeline_layout_param dummy_param = {};
-    dummy_param.type = reshade::api::pipeline_layout_param_type::descriptor_table_with_static_samplers;
-    dummy_param.descriptor_table_with_static_samplers.count = 1u;
-    dummy_param.descriptor_table_with_static_samplers.ranges = &dummy_table_ranges.back();
+    dummy_param.type = reshade::api::pipeline_layout_param_type::descriptor_table;
+    dummy_param.descriptor_table.count = 1u;
+    dummy_param.descriptor_table.ranges = &dummy_table_ranges.back();
     new_params.push_back(dummy_param);
-    reshade::log::message(reshade::log::level::info, "RENODX_TEST pad_table appended");
+    reshade::log::message(reshade::log::level::info, "RENODX_TEST pad_table2 appended");
   }
 
   created_descriptor_ranges.push_back(std::move(new_descriptor_ranges));
