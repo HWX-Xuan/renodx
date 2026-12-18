@@ -1013,7 +1013,7 @@ static bool OnCreatePipelineLayout(
   const bool has_push_constant_injection = shader_injection_size != 0u
                                            && (!use_root_signature_cbv || device_api != reshade::api::device_api::d3d12);
 
-  if (has_push_constant_injection && pc_count != 0 && !allow_multiple_push_constants && !expand_vulkan_push_constants) {
+  if (pc_count != 0 && !allow_multiple_push_constants && !expand_vulkan_push_constants) {
     std::stringstream s;
     s << "mods::shader::OnCreatePipelineLayout(";
     s << "Pipeline layout already has push constants: " << pc_count;
