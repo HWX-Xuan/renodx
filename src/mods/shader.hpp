@@ -1037,16 +1037,16 @@ static bool OnCreatePipelineLayout(
         ds << ",reg=" << pp.push_constants.dx_register_index << ",count=" << pp.push_constants.count;
       } else if (pp.type == reshade::api::pipeline_layout_param_type::descriptor_table) {
         ds << ",ranges=" << pp.descriptor_table.count;
-      } else if (pp.type == reshade::api::pipeline_layout_param_type::descriptor_table_with_flags) {
-        ds << ",ranges=" << pp.descriptor_table_with_flags.count;
-        if (pp.descriptor_table_with_flags.count != 0u && pp.descriptor_table_with_flags.ranges[0].static_samplers != nullptr) ds << ",static";
+      } else if (pp.type == reshade::api::pipeline_layout_param_type::descriptor_table_with_static_samplers) {
+        ds << ",ranges=" << pp.descriptor_table_with_static_samplers.count;
+        if (pp.descriptor_table_with_static_samplers.count != 0u && pp.descriptor_table_with_static_samplers.ranges[0].static_samplers != nullptr) ds << ",static";
       } else if (pp.type == reshade::api::pipeline_layout_param_type::push_descriptors) {
         ds << ",count=" << pp.push_descriptors.count << ",type=" << static_cast<uint32_t>(pp.push_descriptors.type);
-      } else if (pp.type == reshade::api::pipeline_layout_param_type::push_descriptors_with_ranges_and_flags) {
-        ds << ",count=" << pp.descriptor_table_with_flags.count;
-        if (pp.descriptor_table_with_flags.count != 0u) {
-          ds << ",type=" << static_cast<uint32_t>(pp.descriptor_table_with_flags.ranges[0].type);
-          if (pp.descriptor_table_with_flags.ranges[0].static_samplers != nullptr) ds << ",static";
+      } else if (pp.type == reshade::api::pipeline_layout_param_type::push_descriptors_with_static_samplers) {
+        ds << ",count=" << pp.descriptor_table_with_static_samplers.count;
+        if (pp.descriptor_table_with_static_samplers.count != 0u) {
+          ds << ",type=" << static_cast<uint32_t>(pp.descriptor_table_with_static_samplers.ranges[0].type);
+          if (pp.descriptor_table_with_static_samplers.ranges[0].static_samplers != nullptr) ds << ",static";
         }
       }
       ds << "]";
