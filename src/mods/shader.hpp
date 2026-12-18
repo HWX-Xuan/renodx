@@ -1293,10 +1293,29 @@ static bool OnCreatePipelineLayout(
     }
   }
 
+  if (test_flag_enabled("pad_table") && pc_count != 0 && !is_vulkan) {
+    static thread_local std::vector<reshade::api::descriptor_range> dummy_table_ranges;
+    reshade::api::descriptor_range dummy_range = {};
+    dummy_range.binding = 0u;
+    dummy_range.dx_register_index = 0u;
+    dummy_range.dx_register_space = 99u;
+    dummy_range.count = 1u;
+    dummy_range.visibility = reshade::api::shader_stage::all;
+    dummy_range.array_size = 1u;
+    dummy_range.type = reshade::api::descriptor_type::sampler;
+    dummy_table_ranges.push_back(dummy_range);
+    reshade::api::pipeline_layout_param dummy_param = {};
+    dummy_param.type = reshade::api::pipeline_layout_param_type::descriptor_table_with_static_samplers;
+    dummy_param.descriptor_table_with_static_samplers.count = 1u;
+    dummy_param.descriptor_table_with_static_samplers.ranges = &dummy_table_ranges.back();
+    new_params.push_back(dummy_param);
+    reshade::log::message(reshade::log::level::info, "RENODX_TEST pad_table appended");
+  }
+
   created_descriptor_ranges.push_back(std::move(new_descriptor_ranges));
   created_params.push_back(std::move(new_params));
   params = created_params.back().data();
-  param_count = new_count;
+  param_count = static_cast<uint32_t>(created_params.back().size());
 
   const uint32_t final_dword_count = dword_count + constant_injection_cost + descriptor_injection_cost;
   std::stringstream s;
@@ -1314,6 +1333,7 @@ static bool OnCreatePipelineLayout(
     if (has_push_constant_injection) s << ", ";
     if (is_vulkan) {
       s << "will insert vulkan descriptor sets from " << descriptor_injection_index;
+      s << " padded_param_count " << param_count;
       s << " count " << data->injected_descriptor_params.size();
     } else {
       s << "will insert descriptor type " << descriptor_type;
