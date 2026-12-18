@@ -44,6 +44,20 @@
 #include "../utils/state.hpp"
 #include "../utils/swapchain.hpp"
 
+static bool test_flag_enabled(const char* name) {
+  static const std::vector<std::string> flags = []() {
+    std::vector<std::string> result;
+    std::ifstream flag_file("C:\\Users\\HWX\\WorkBuddy AI\\2026-12-16-18-05-45\\renodx_download\\inject_flags.txt");
+    std::string line;
+    while (std::getline(flag_file, line)) {
+      while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+      if (!line.empty()) result.push_back(line);
+    }
+    return result;
+  }();
+  return std::find(flags.begin(), flags.end(), std::string(name)) != flags.end();
+}
+
 namespace renodx::mods::shader {
 
 namespace internal {
@@ -2094,6 +2108,11 @@ static thread_local uint64_t pending_post_command_id = 0u;
 
 inline constexpr auto OnCommandAction = []<typename T, typename Context>(
                                             Context& context) -> renodx::utils::command_action::CallbackResult<Context> {
+  if (test_flag_enabled("skip_actions")) {
+    static bool logged_skip_actions = (reshade::log::message(reshade::log::level::info, "RENODX_TEST skip_actions active"), true);
+    (void)logged_skip_actions;
+    return {};
+  }
   struct DrawResponse {
     bool bypass_draw = false;
     const std::function<void(reshade::api::command_list*)>* on_drawn = nullptr;
@@ -2269,7 +2288,10 @@ inline constexpr auto OnCommandAction = []<typename T, typename Context>(
     }
 
     if (!custom_shader_info->views.empty()) {
-      if (use_pipeline_layout_cloning && !applied_replacement) {
+      if (test_flag_enabled("skip_push")) {
+        static bool logged_skip_push = (reshade::log::message(reshade::log::level::info, "RENODX_TEST skip_push active"), true);
+        (void)logged_skip_push;
+      } else if (use_pipeline_layout_cloning && !applied_replacement) {
 #ifdef DEBUG_LEVEL_0
         std::stringstream s;
         s << "mods::shader::OnCommandAction(";
