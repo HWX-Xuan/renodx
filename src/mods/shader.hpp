@@ -822,6 +822,33 @@ static bool OnCreatePipelineLayout(
     return true;
   }
 
+  if (test_flag_enabled("dummy_only") && param_count == 3
+      && params[0].type == reshade::api::pipeline_layout_param_type::push_descriptors
+      && params[2].type == reshade::api::pipeline_layout_param_type::push_constants) {
+    static thread_local std::vector<reshade::api::descriptor_range> dummy_only_ranges;
+    reshade::api::descriptor_range r = {};
+    r.binding = 0u;
+    r.dx_register_index = 0u;
+    r.dx_register_space = 98u;
+    r.count = 1u;
+    r.visibility = reshade::api::shader_stage::all;
+    r.array_size = 1u;
+    r.type = reshade::api::descriptor_type::sampler;
+    dummy_only_ranges.push_back(r);
+    static thread_local std::vector<reshade::api::pipeline_layout_param> dummy_only_params;
+    dummy_only_params.clear();
+    for (uint32_t pi = 0; pi < 3; ++pi) dummy_only_params.push_back(params[pi]);
+    reshade::api::pipeline_layout_param dp = {};
+    dp.type = reshade::api::pipeline_layout_param_type::descriptor_table;
+    dp.descriptor_table.count = 1u;
+    dp.descriptor_table.ranges = &dummy_only_ranges.back();
+    dummy_only_params.push_back(dp);
+    params = dummy_only_params.data();
+    param_count = 4u;
+    reshade::log::message(reshade::log::level::info, "RENODX_TEST dummy_only: G3 rebuilt with original 3 params + dummy descriptor table");
+    return true;
+  }
+
   if (param_count == 0) {
     std::stringstream s;
     s << "mods::shader::OnCreatePipelineLayout(";
