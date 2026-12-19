@@ -1325,7 +1325,7 @@ static bool OnCreatePipelineLayout(
       if (test_flag_enabled("table_cbv") && pc_count != 0) {
         static thread_local std::vector<reshade::api::descriptor_range> table_cbv_ranges;
         reshade::api::descriptor_range tr = {};
-        tr.binding = 0u;
+        tr.binding = 1u;
         tr.dx_register_index = static_cast<uint32_t>(descriptor_register_index);
         tr.dx_register_space = descriptor_register_space;
         tr.count = descriptor_count;
@@ -1338,7 +1338,7 @@ static bool OnCreatePipelineLayout(
         tp.descriptor_table.count = 1u;
         tp.descriptor_table.ranges = &table_cbv_ranges.back();
         new_params[descriptor_injection_index] = tp;
-        reshade::log::message(reshade::log::level::info, "RENODX_TEST table_cbv: injected param is descriptor_table");
+        reshade::log::message(reshade::log::level::info, "RENODX_TEST table_cbv v10: descriptor table with range binding 1, push_descriptors path");
       } else {
         new_params[descriptor_injection_index] = *injected_descriptor_param;
       }
@@ -2552,27 +2552,13 @@ inline constexpr auto OnCommandAction = []<typename T, typename Context>(
           };
 
           if (test_flag_enabled("table_cbv")) {
-            auto* device = context.cmd_list->get_device();
-            reshade::api::descriptor_table table = {};
-            if (renodx::utils::descriptor::GetOrAllocateDescriptorTable(
-                    device,
-                    state.pipeline_details->injection_layout,
-                    state.pipeline_details->injection_layout,
-                    first_view_push.layout_param,
-                    &table)) {
-              auto table_update = update;
-              table_update.table = table;
-              device->update_descriptor_tables(1u, &table_update);
-              context.cmd_list->bind_descriptor_tables(
-                  descriptor_stages,
-                  state.pipeline_details->injection_layout,
-                  first_view_push.layout_param,
-                  1u,
-                  &table);
-            } else {
-              static bool once = (reshade::log::message(reshade::log::level::error, "RENODX_TEST table_cbv: descriptor table alloc failed"), true);
-              (void)once;
-            }
+            auto table_update = update;
+            table_update.binding = 1u;
+            context.cmd_list->push_descriptors(
+                descriptor_stages,
+                state.pipeline_details->injection_layout,
+                first_view_push.layout_param,
+                table_update);
           } else if (descriptor_stages == reshade::api::shader_stage::all_graphics
                      && context.cmd_list->get_device()->get_api() == reshade::api::device_api::d3d12
                      && first_view_push.type == reshade::api::descriptor_type::buffer_unordered_access_view
