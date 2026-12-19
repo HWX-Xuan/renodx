@@ -1321,8 +1321,27 @@ static bool OnCreatePipelineLayout(
         new_params[insert_index++] = data->injected_descriptor_params[set_index];
       }
     } else {
-      // For DX: Add only the first descriptor param
-      new_params[descriptor_injection_index] = *injected_descriptor_param;
+      // For DX: Add only the first descriptor param (or a descriptor table in table_cbv test mode)
+      if (test_flag_enabled("table_cbv") && pc_count != 0) {
+        static thread_local std::vector<reshade::api::descriptor_range> table_cbv_ranges;
+        reshade::api::descriptor_range tr = {};
+        tr.binding = 0u;
+        tr.dx_register_index = static_cast<uint32_t>(descriptor_register_index);
+        tr.dx_register_space = descriptor_register_space;
+        tr.count = descriptor_count;
+        tr.visibility = reshade::api::shader_stage::all;
+        tr.array_size = 1u;
+        tr.type = reshade::api::descriptor_type::constant_buffer;
+        table_cbv_ranges.push_back(tr);
+        reshade::api::pipeline_layout_param tp = {};
+        tp.type = reshade::api::pipeline_layout_param_type::descriptor_table;
+        tp.descriptor_table.count = 1u;
+        tp.descriptor_table.ranges = &table_cbv_ranges.back();
+        new_params[descriptor_injection_index] = tp;
+        reshade::log::message(reshade::log::level::info, "RENODX_TEST table_cbv: injected param is descriptor_table");
+      } else {
+        new_params[descriptor_injection_index] = *injected_descriptor_param;
+      }
       insert_index++;
     }
   }
@@ -1872,6 +1891,16 @@ static void OnInitPipelineLayout(
                 && params[param_index].push_descriptors.dx_register_space == descriptor_register_space
                 && params[param_index].push_descriptors.count == descriptor_count) {
               descriptor_injection_index = static_cast<int32_t>(is_vulkan ? current_set_index : param_index);
+            }
+            break;
+          case reshade::api::pipeline_layout_param_type::descriptor_table:
+            if (has_descriptor_injection && !is_vulkan
+                && params[param_index].descriptor_table.count == 1u
+                && params[param_index].descriptor_table.ranges[0].type == reshade::api::descriptor_type::constant_buffer
+                && params[param_index].descriptor_table.ranges[0].dx_register_index == static_cast<uint32_t>(descriptor_register_index)
+                && params[param_index].descriptor_table.ranges[0].dx_register_space == descriptor_register_space
+                && params[param_index].descriptor_table.ranges[0].count == descriptor_count) {
+              descriptor_injection_index = static_cast<int32_t>(param_index);
             }
             break;
           default:
@@ -2522,7 +2551,29 @@ inline constexpr auto OnCommandAction = []<typename T, typename Context>(
                                  : static_cast<const void*>(descriptor_views.data()),
           };
 
-          if (descriptor_stages == reshade::api::shader_stage::all_graphics
+          if (test_flag_enabled("table_cbv")) {
+            auto* device = context.cmd_list->get_device();
+            reshade::api::descriptor_table table = {};
+            if (renodx::utils::descriptor::GetOrAllocateDescriptorTable(
+                    device,
+                    state.pipeline_details->injection_layout,
+                    state.pipeline_details->injection_layout,
+                    first_view_push.layout_param,
+                    &table)) {
+              auto table_update = update;
+              table_update.table = table;
+              device->update_descriptor_tables(1u, &table_update);
+              context.cmd_list->bind_descriptor_tables(
+                  descriptor_stages,
+                  state.pipeline_details->injection_layout,
+                  first_view_push.layout_param,
+                  1u,
+                  &table);
+            } else {
+              static bool once = (reshade::log::message(reshade::log::level::error, "RENODX_TEST table_cbv: descriptor table alloc failed"), true);
+              (void)once;
+            }
+          } else if (descriptor_stages == reshade::api::shader_stage::all_graphics
                      && context.cmd_list->get_device()->get_api() == reshade::api::device_api::d3d12
                      && first_view_push.type == reshade::api::descriptor_type::buffer_unordered_access_view
                      && first_view_push.binding == 0u
