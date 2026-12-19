@@ -815,6 +815,13 @@ static bool OnCreatePipelineLayout(
   uint32_t pdss_index = -1;
   uint32_t dword_count = 0;
   uint32_t vk_pc_offset = 0;
+  if (test_flag_enabled("rebuild_only") && param_count == 3
+      && params[0].type == reshade::api::pipeline_layout_param_type::push_descriptors
+      && params[2].type == reshade::api::pipeline_layout_param_type::push_constants) {
+    reshade::log::message(reshade::log::level::info, "RENODX_TEST rebuild_only returning true for G3 layout");
+    return true;
+  }
+
   if (param_count == 0) {
     std::stringstream s;
     s << "mods::shader::OnCreatePipelineLayout(";
